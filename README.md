@@ -1,6 +1,11 @@
 # Type 8A: emulação do amplificador Western Electric 8-A (1923)
 
-Plugin de áudio (VST3, AU no macOS e Standalone) que modela o **Western Electric No. 8-A**,
+Dois plugins de áudio (VST3, AU no macOS e Standalone):
+
+- **Type 8A**: o painel completo do aparelho.
+- **Type 8A Sat**: um saturador minimalista com quatro circuitos de válvula selecionáveis, começando pelo do 8-A (ver [abaixo](#type-8a-sat-saturador)).
+
+O Type 8A modela o **Western Electric No. 8-A**,
 o amplificador de microfone de três válvulas usado nas primeiras rádios dos EUA, um dos
 ancestrais diretos do pré-amplificador de estúdio.
 
@@ -63,6 +68,29 @@ aparelho. Use a Saída para compensar. O medidor mostra a corrente de placa do 2
 Com o Ganho na posição 12, −18 dBFS já dá ~11 %. Resposta no padrão: −3 dB em ~50 Hz e
 ~9 kHz.
 
+## Type 8A Sat (saturador)
+
+![Saturador](docs/img/saturador.png)
+
+Um seletor de **Modelo** e quatro controles. Os modelos:
+
+| Modelo | Circuito |
+|---|---|
+| **WE 8-A** | O circuito do Type 8A (102-D → 102-D → 205-D, choke-capacitor), com o 3º estágio a 350 V e o potenciômetro na calibração. |
+| **101-D ×4 RC** | Quatro Western Electric 101-D com acoplamento resistência-capacitância e trafo de saída. |
+| **VF14 (U47)** | Uma VF14 como triodo, single-ended classe A com carga de placa, como o pré do U47 usado em qualquer fonte. |
+| **BA-11A → BA-2A** | O BA-11A alimentando a entrada do BA-2A, como nos mixers modulares da RCA, com a EF37A no lugar da 1620/6J7. |
+
+| Controle | O que faz |
+|---|---|
+| **Drive** | De −12 a +24 dB na entrada do circuito. O volume é compensado automaticamente, com uma curva para cada modelo, para você comparar só a cor. |
+| **Saída** | Ajuste final, ±18 dB. |
+| **Mix** | Paralelo, com compensação de latência. |
+| **Resposta: Original / Ampla** | **Original**: a banda do circuito como modelada. **Ampla**: a mesma não linearidade com trafos e chokes abertos. |
+
+O caráter de cada modelo, o que veio dos documentos e o que foi estimado estão em
+[docs/saturador.md](docs/saturador.md). Oversampling 2x abaixo de 88,2 kHz.
+
 ## Compilar
 
 Requer CMake 3.22+ e um compilador C++17. O JUCE 8.0.4 é baixado automaticamente.
@@ -75,7 +103,7 @@ ctest --test-dir build -C Release      # testes do modelo e do processador
 
 Para usar uma cópia local do JUCE: `-DJUCE_DIR=/caminho/para/JUCE`.
 
-Os binários ficam em `build/Type8A_artefacts/Release/`. O GitHub Actions compila para
+Os binários ficam em `build/Type8A_artefacts/Release/` e `build/Type8ASat_artefacts/Release/`. O GitHub Actions compila para
 Windows, macOS (universal, com AU) e Linux, roda os testes e o
 [pluginval](https://github.com/Tracktion/pluginval), e publica os plugins como artefatos
 de cada execução.
