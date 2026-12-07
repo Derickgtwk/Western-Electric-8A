@@ -37,6 +37,9 @@ struct ModelSettings
     double iron = 0.5;          // 0 = trafos folgados, 1 = núcleo saturando cedo
     double bandwidth = 0.5;     // 0 = estreito, 1 = largo (tolerância dos componentes)
     double noise = 0.0;         // 0..1 chiado do 102-D de entrada
+    // true = mesma não linearidade, mas sem a limitação de banda dos chokes,
+    // capacitores, trafos e capacitância Miller (resposta ~5 Hz .. ~40 kHz)
+    bool wideResponse = false;
 };
 
 class ChannelModel
@@ -81,7 +84,8 @@ public:
         auto differs = [] (double a, double b) { return std::abs (a - b) > 1e-9; };
         const bool opChanged = force || differs (s.bVolts, settings.bVolts) || differs (s.filament, settings.filament)
                                || s.stage3At350 != settings.stage3At350;
-        const bool tfChanged = force || differs (s.iron, settings.iron) || differs (s.bandwidth, settings.bandwidth);
+        const bool tfChanged = force || differs (s.iron, settings.iron) || differs (s.bandwidth, settings.bandwidth)
+                               || s.wideResponse != settings.wideResponse;
         settings = s;
 
         if (opChanged)
@@ -100,8 +104,8 @@ public:
         if (tfChanged)
         {
             const double ironScale = std::pow (10.0, -(s.iron - 0.5) * 1.6);
-            const double lowScale = std::pow (2.0, (0.5 - s.bandwidth) * 2.0);
-            const double highScale = std::pow (2.0, (s.bandwidth - 0.5) * 1.4);
+            const double lowScale = s.wideResponse ? 0.2 : std::pow (2.0, (0.5 - s.bandwidth) * 2.0);
+            const double highScale = s.wideResponse ? 4.0 : std::pow (2.0, (s.bandwidth - 0.5) * 1.4);
 
             // trafo de entrada e de saída: os únicos transformadores do circuito
             t1.lowHz = 12.0 * lowScale;  t1.highHz = 11000.0 * highScale; t1.q = 0.75; t1.satLevel = 1.2 * ironScale; t1.update();

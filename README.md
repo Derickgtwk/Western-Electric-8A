@@ -1,6 +1,11 @@
 # Type 8A: emulação do amplificador Western Electric 8-A (1923)
 
-Plugin de áudio (VST3, AU no macOS e Standalone) que modela o **Western Electric No. 8-A**,
+Dois plugins de áudio (VST3, AU no macOS e Standalone):
+
+- **Type 8A**: o painel completo do aparelho.
+- **Type 8A Sat**: um saturador minimalista com o mesmo circuito (ver [abaixo](#type-8a-sat-saturador)).
+
+O Type 8A modela o **Western Electric No. 8-A**,
 o amplificador de microfone de três válvulas usado nas primeiras rádios dos EUA, um dos
 ancestrais diretos do pré-amplificador de estúdio.
 
@@ -63,6 +68,23 @@ aparelho. Use a Saída para compensar. O medidor mostra a corrente de placa do 2
 Com o Ganho na posição 12, −18 dBFS já dá ~11 %. Resposta no padrão: −3 dB em ~50 Hz e
 ~9 kHz.
 
+## Type 8A Sat (saturador)
+
+![Saturador](docs/img/saturador.png)
+
+O mesmo circuito (102-D → 102-D → 205-D, acoplamento choke-capacitor, trafos de entrada e
+saída), com o 3º estágio a 350 V e o potenciômetro na posição de calibração, reduzido a
+quatro controles:
+
+| Controle | O que faz |
+|---|---|
+| **Drive** | De −12 a +24 dB na entrada do circuito. Com sinal em −18 dBFS, até ~50 % é cor de 2º harmônico (0,1 a 1 % de THD). Acima disso o 205-D e a condução de grade entram, com 3º harmônico e o "engasgo" (blocking) nos transientes. O volume é compensado automaticamente (±2 dB) para você comparar só a cor. |
+| **Saída** | Ajuste final, ±18 dB. |
+| **Mix** | Paralelo, com compensação de latência. |
+| **Resposta: Original / Ampla** | **Original**: a banda do aparelho como modelada (−3 dB em ~50 Hz e ~9 kHz, com os chokes, os capacitores, os trafos e a capacitância Miller). **Ampla**: a mesma não linearidade, mas com a resposta aberta (−1 dB em ~20 Hz, −0,4 dB em 20 kHz). |
+
+Oversampling fixo em 2x.
+
 ## Compilar
 
 Requer CMake 3.22+ e um compilador C++17. O JUCE 8.0.4 é baixado automaticamente.
@@ -75,7 +97,7 @@ ctest --test-dir build -C Release      # testes do modelo e do processador
 
 Para usar uma cópia local do JUCE: `-DJUCE_DIR=/caminho/para/JUCE`.
 
-Os binários ficam em `build/Type8A_artefacts/Release/`. O GitHub Actions compila para
+Os binários ficam em `build/Type8A_artefacts/Release/` e `build/Type8ASat_artefacts/Release/`. O GitHub Actions compila para
 Windows, macOS (universal, com AU) e Linux, roda os testes e o
 [pluginval](https://github.com/Tracktion/pluginval), e publica os plugins como artefatos
 de cada execução.

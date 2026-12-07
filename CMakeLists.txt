@@ -45,7 +45,8 @@ if(TYPE8A_BUILD_PLUGIN)
 
     target_sources(Type8A PRIVATE
         Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp)
+        Source/PluginEditor.cpp
+        Source/ui/Vintage.cpp)
 
     target_compile_definitions(Type8A PUBLIC
         JUCE_WEB_BROWSER=0
@@ -58,6 +59,47 @@ if(TYPE8A_BUILD_PLUGIN)
     endif()
 
     target_link_libraries(Type8A
+        PRIVATE
+            juce::juce_audio_utils
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_lto_flags
+            juce::juce_recommended_warning_flags)
+
+    # Saturador minimalista com o mesmo circuito
+    juce_add_plugin(Type8ASat
+        COMPANY_NAME "Derickgtwk"
+        PRODUCT_NAME "Type 8A Sat"
+        BUNDLE_ID "com.derickgtwk.type8asat"
+        PLUGIN_MANUFACTURER_CODE Dgtw
+        PLUGIN_CODE We8s
+        FORMATS ${TYPE8A_FORMATS}
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        NEEDS_MIDI_OUTPUT FALSE
+        IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        VST3_CATEGORIES Fx Distortion
+        AU_MAIN_TYPE kAudioUnitType_Effect)
+
+    target_sources(Type8ASat PRIVATE
+        Source/Saturator/SatProcessor.cpp
+        Source/Saturator/SatEditor.cpp
+        Source/ui/Vintage.cpp)
+
+    target_compile_definitions(Type8ASat PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+    if(MSVC)
+        target_compile_options(Type8ASat PRIVATE /utf-8)
+    endif()
+
+    target_link_libraries(Type8ASat
         PRIVATE
             juce::juce_audio_utils
             juce::juce_dsp
@@ -81,9 +123,13 @@ if(TYPE8A_BUILD_TESTS)
         target_sources(Type8AProcessorTests PRIVATE
             tests/ProcessorTests.cpp
             Source/PluginProcessor.cpp
-            Source/PluginEditor.cpp)
+            Source/PluginEditor.cpp
+            Source/ui/Vintage.cpp
+            Source/Saturator/SatProcessor.cpp
+            Source/Saturator/SatEditor.cpp)
         target_compile_definitions(Type8AProcessorTests PRIVATE
             JucePlugin_Name="Type 8A"
+            TYPE8A_NO_PLUGIN_ENTRY=1
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0)
         target_link_libraries(Type8AProcessorTests PRIVATE

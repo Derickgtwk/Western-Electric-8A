@@ -2,33 +2,12 @@
 
 #include "PluginProcessor.h"
 
+#include "ui/Vintage.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// Visual de painel de bastidor dos anos 1920: aço preto "crackle",
-// placa de níquel, knobs de baquelite e um miliamperímetro de placa.
-class VintageLookAndFeel final : public juce::LookAndFeel_V4
-{
-public:
-    VintageLookAndFeel();
-
-    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
-                           float startAngle, float endAngle, juce::Slider&) override;
-    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
-    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override;
-    juce::Label* createSliderTextBox (juce::Slider&) override;
-};
-
-class PlateMeter final : public juce::Component
-{
-public:
-    void setValue (float milliamps);
-    void paint (juce::Graphics&) override;
-
-private:
-    float value = 0.0f, shown = 0.0f;
-};
-
+// Painel completo do Type 8A: todos os controles do aparelho e o
+// miliamperímetro de placa.
 class Type8AEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:

@@ -1,6 +1,7 @@
 // Teste do processador JUCE sem host: blocos de tamanhos variados, todas as
 // opções de oversampling, automação de todos os parâmetros, estado salvo.
 #include "../Source/PluginProcessor.h"
+#include "../Source/Saturator/SatProcessor.h"
 
 #include <cmath>
 #include <cstdio>
@@ -73,6 +74,67 @@ int main()
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             if (ed == nullptr) ++failures;
         }
+    }
+
+    // ---- Type 8A Sat ----
+    auto runSat = [&] (float drive, bool wide, double freq, double amp, bool automate)
+    {
+        Type8ASatProcessor p;
+        p.setPlayConfigDetails (2, 2, 48000.0, 256);
+        p.apvts.getParameter (SatIDs::drive)->setValueNotifyingHost (drive);
+        p.apvts.getParameter (SatIDs::response)->setValueNotifyingHost (wide ? 1.0f : 0.0f);
+        p.prepareToPlay (48000.0, 256);
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer midi;
+        juce::Random rng (3);
+        double eIn = 0, eOut = 0, phase = 0;
+        bool bad = false;
+        for (int b = 0; b < 600; ++b)
+        {
+            if (automate && b < 300 && b % 5 == 0)
+                for (auto* param : p.getParameters())
+                    param->setValueNotifyingHost (rng.nextFloat());
+            if (automate && b == 300)
+            {
+                for (auto* param : p.getParameters())
+                    param->setValueNotifyingHost (param->getDefaultValue());
+                p.apvts.getParameter (SatIDs::drive)->setValueNotifyingHost (drive);
+            }
+            for (int i = 0; i < 256; ++i)
+            {
+                const float x = (float) (amp * std::sin (phase));
+                phase += 2.0 * juce::MathConstants<double>::pi * freq / 48000.0;
+                buf.setSample (0, i, x); buf.setSample (1, i, x);
+                if (b > 450) eIn += x * x;
+            }
+            p.processBlock (buf, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float y = buf.getSample (ch, i);
+                    if (! std::isfinite (y) || std::abs (y) > 20.0f) bad = true;
+                    if (b > 450 && ch == 0) eOut += y * y;
+                }
+        }
+        if (bad) ++failures;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+        if (ed == nullptr) ++failures;
+        return std::make_pair (10.0 * std::log10 ((eOut + 1e-12) / (eIn + 1e-12)), bad);
+    };
+
+    std::printf ("\nSat, 1 kHz a -12 dBFS, nível relativo com compensação automática:\n");
+    for (float d : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+    {
+        const auto r = runSat (d, false, 1000.0, 0.25, true);
+        std::printf ("  drive %3.0f%%: %+.2f dB %s\n", d * 100.0f, r.first, r.second ? "INSTÁVEL" : "ok");
+        if (std::abs (r.first) > 4.0) { std::printf ("  compensação fora de ±4 dB\n"); ++failures; }
+    }
+    for (double f : { 30.0, 15000.0 })
+    {
+        const auto o = runSat (0.0f, false, f, 0.03, false);
+        const auto w = runSat (0.0f, true, f, 0.03, false);
+        std::printf ("Sat %5.0f Hz: original %+.2f dB, ampla %+.2f dB\n", f, o.first, w.first);
+        if (w.first < o.first + 3.0) { std::printf ("  a resposta ampla deveria ser bem mais plana aqui\n"); ++failures; }
     }
 
     std::printf ("%s\n", failures ? "FALHAS" : "OK");

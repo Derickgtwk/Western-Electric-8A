@@ -74,20 +74,24 @@ jobs:
             PV="xvfb-run -a pluginval/pluginval"
           fi
           $PV --strictness-level 8 --validate-in-process --skip-gui-tests --timeout-ms 600000 --validate "$VST3"
+          $PV --strictness-level 8 --validate-in-process --skip-gui-tests --timeout-ms 600000 --validate "build/Type8ASat_artefacts/Release/VST3/Type 8A Sat.vst3"
 
       - name: Empacotar
         shell: bash
         run: |
           mkdir -p dist
-          cp -R "build/Type8A_artefacts/Release/VST3/Type 8A.vst3" dist/
-          if [ "$RUNNER_OS" == "macOS" ]; then
-            cp -R "build/Type8A_artefacts/Release/AU/Type 8A.component" dist/
-            cp -R "build/Type8A_artefacts/Release/Standalone/Type 8A.app" dist/
-          elif [ "$RUNNER_OS" == "Windows" ]; then
-            cp "build/Type8A_artefacts/Release/Standalone/Type 8A.exe" dist/
-          else
-            cp "build/Type8A_artefacts/Release/Standalone/Type 8A" dist/
-          fi
+          for P in "Type8A:Type 8A" "Type8ASat:Type 8A Sat"; do
+            T="${P%%:*}"; N="${P#*:}"
+            cp -R "build/${T}_artefacts/Release/VST3/${N}.vst3" dist/
+            if [ "$RUNNER_OS" == "macOS" ]; then
+              cp -R "build/${T}_artefacts/Release/AU/${N}.component" dist/
+              cp -R "build/${T}_artefacts/Release/Standalone/${N}.app" dist/
+            elif [ "$RUNNER_OS" == "Windows" ]; then
+              cp "build/${T}_artefacts/Release/Standalone/${N}.exe" dist/
+            else
+              cp "build/${T}_artefacts/Release/Standalone/${N}" dist/
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
