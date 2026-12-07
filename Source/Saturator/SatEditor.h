@@ -5,7 +5,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class Type8ASatEditor final : public juce::AudioProcessorEditor
+class Type8ASatEditor final : public juce::AudioProcessorEditor,
+                              private juce::Timer
 {
 public:
     explicit Type8ASatEditor (Type8ASatProcessor&);
@@ -23,10 +24,16 @@ private:
     };
 
     void addKnob (Knob&, const char* paramId, const juce::String& caption);
+    void timerCallback() override;
 
     Type8ASatProcessor& processor;
     VintageLookAndFeel lnf;
     juce::Image texture;
+
+    juce::ComboBox model;
+    juce::Label modelLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modelAttachment;
+    int shownModel = -1;
 
     Knob drive, output, mix;
     juce::ToggleButton response;

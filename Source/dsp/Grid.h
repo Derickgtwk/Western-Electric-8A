@@ -44,8 +44,9 @@ struct GridCircuit
         return kg * vg * s;
     }
 
-    // Entrada: tensão AC da fonte. Saída: tensão total de grade (com a polarização).
-    double process (double v)
+    // Resolve a grade sem gravar estado. Retorna a tensão AC de grade x
+    // (a tensão total é bias + x).
+    double evaluate (double v) const
     {
         const double gLeak = std::isfinite (rg) ? 1.0 / rg : 0.0;
         // O divisor linear Rs/Rg já está na carga AC do estágio anterior (Rac);
@@ -63,14 +64,25 @@ struct GridCircuit
             x -= step;
             if (std::abs (step) < 1e-9 + 1e-7 * std::abs (x)) break;
         }
-        lastX = x;
+        return x;
+    }
 
+    void commit (double x)
+    {
+        lastX = x;
         if (dtOverC > 0.0)
         {
+            const double gLeak = std::isfinite (rg) ? 1.0 / rg : 0.0;
             double d;
-            const double current = x * gLeak + gridCurrent (bias + x, d);
-            vc += current * dtOverC;
+            vc += (x * gLeak + gridCurrent (bias + x, d)) * dtOverC;
         }
+    }
+
+    // Entrada: tensão AC da fonte. Saída: tensão total de grade (com a polarização).
+    double process (double v)
+    {
+        const double x = evaluate (v);
+        commit (x);
         return bias + x;
     }
 };

@@ -3,7 +3,7 @@
 Dois plugins de áudio (VST3, AU no macOS e Standalone):
 
 - **Type 8A**: o painel completo do aparelho.
-- **Type 8A Sat**: um saturador minimalista com o mesmo circuito (ver [abaixo](#type-8a-sat-saturador)).
+- **Type 8A Sat**: um saturador minimalista com quatro circuitos de válvula selecionáveis, começando pelo do 8-A (ver [abaixo](#type-8a-sat-saturador)).
 
 O Type 8A modela o **Western Electric No. 8-A**,
 o amplificador de microfone de três válvulas usado nas primeiras rádios dos EUA, um dos
@@ -72,18 +72,24 @@ Com o Ganho na posição 12, −18 dBFS já dá ~11 %. Resposta no padrão: −3
 
 ![Saturador](docs/img/saturador.png)
 
-O mesmo circuito (102-D → 102-D → 205-D, acoplamento choke-capacitor, trafos de entrada e
-saída), com o 3º estágio a 350 V e o potenciômetro na posição de calibração, reduzido a
-quatro controles:
+Um seletor de **Modelo** e quatro controles. Os modelos:
+
+| Modelo | Circuito |
+|---|---|
+| **WE 8-A** | O circuito do Type 8A (102-D → 102-D → 205-D, choke-capacitor), com o 3º estágio a 350 V e o potenciômetro na calibração. |
+| **101-D ×4 RC** | Quatro Western Electric 101-D com acoplamento resistência-capacitância e trafo de saída. |
+| **VF14 (U47)** | Uma VF14 como triodo, single-ended classe A com carga de placa, como o pré do U47 usado em qualquer fonte. |
+| **BA-11A → BA-2A** | O BA-11A alimentando a entrada do BA-2A, como nos mixers modulares da RCA, com a EF37A no lugar da 1620/6J7. |
 
 | Controle | O que faz |
 |---|---|
-| **Drive** | De −12 a +24 dB na entrada do circuito. Com sinal em −18 dBFS, até ~50 % é cor de 2º harmônico (0,1 a 1 % de THD). Acima disso o 205-D e a condução de grade entram, com 3º harmônico e o "engasgo" (blocking) nos transientes. O volume é compensado automaticamente (±2 dB) para você comparar só a cor. |
+| **Drive** | De −12 a +24 dB na entrada do circuito. O volume é compensado automaticamente, com uma curva para cada modelo, para você comparar só a cor. |
 | **Saída** | Ajuste final, ±18 dB. |
 | **Mix** | Paralelo, com compensação de latência. |
-| **Resposta: Original / Ampla** | **Original**: a banda do aparelho como modelada (−3 dB em ~50 Hz e ~9 kHz, com os chokes, os capacitores, os trafos e a capacitância Miller). **Ampla**: a mesma não linearidade, mas com a resposta aberta (−1 dB em ~20 Hz, −0,4 dB em 20 kHz). |
+| **Resposta: Original / Ampla** | **Original**: a banda do circuito como modelada. **Ampla**: a mesma não linearidade com trafos e chokes abertos. |
 
-Oversampling fixo em 2x.
+O caráter de cada modelo, o que veio dos documentos e o que foi estimado estão em
+[docs/saturador.md](docs/saturador.md). Oversampling 2x abaixo de 88,2 kHz.
 
 ## Compilar
 

@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 int main()
 {
@@ -77,13 +78,16 @@ int main()
     }
 
     // ---- Type 8A Sat ----
-    auto runSat = [&] (float drive, bool wide, double freq, double amp, bool automate)
+    auto runSat = [&] (int model, float drive, bool wide, double freq, double amp, bool automate, double rate = 48000.0)
     {
         Type8ASatProcessor p;
-        p.setPlayConfigDetails (2, 2, 48000.0, 256);
+        auto* modelParam = p.apvts.getParameter (SatIDs::model);
+        const float modelValue = modelParam->convertTo0to1 ((float) model);
+        p.setPlayConfigDetails (2, 2, rate, 256);
+        modelParam->setValueNotifyingHost (modelValue);
         p.apvts.getParameter (SatIDs::drive)->setValueNotifyingHost (drive);
         p.apvts.getParameter (SatIDs::response)->setValueNotifyingHost (wide ? 1.0f : 0.0f);
-        p.prepareToPlay (48000.0, 256);
+        p.prepareToPlay (rate, 256);
         juce::AudioBuffer<float> buf (2, 256);
         juce::MidiBuffer midi;
         juce::Random rng (3);
@@ -99,11 +103,12 @@ int main()
                 for (auto* param : p.getParameters())
                     param->setValueNotifyingHost (param->getDefaultValue());
                 p.apvts.getParameter (SatIDs::drive)->setValueNotifyingHost (drive);
+                modelParam->setValueNotifyingHost (modelValue);
             }
             for (int i = 0; i < 256; ++i)
             {
                 const float x = (float) (amp * std::sin (phase));
-                phase += 2.0 * juce::MathConstants<double>::pi * freq / 48000.0;
+                phase += 2.0 * juce::MathConstants<double>::pi * freq / rate;
                 buf.setSample (0, i, x); buf.setSample (1, i, x);
                 if (b > 450) eIn += x * x;
             }
@@ -122,19 +127,45 @@ int main()
         return std::make_pair (10.0 * std::log10 ((eOut + 1e-12) / (eIn + 1e-12)), bad);
     };
 
-    std::printf ("\nSat, 1 kHz a -12 dBFS, nível relativo com compensação automática:\n");
-    for (float d : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+    const auto names = Type8ASatProcessor::modelNames();
+
+    // TYPE8A_SNAPSHOT=<pasta>: grava a interface do Sat em cada modelo (para a documentação)
+    if (auto* dir = std::getenv ("TYPE8A_SNAPSHOT"))
     {
-        const auto r = runSat (d, false, 1000.0, 0.25, true);
-        std::printf ("  drive %3.0f%%: %+.2f dB %s\n", d * 100.0f, r.first, r.second ? "INSTÁVEL" : "ok");
-        if (std::abs (r.first) > 4.0) { std::printf ("  compensação fora de ±4 dB\n"); ++failures; }
+        for (int m = 0; m < Type8ASatProcessor::kNumModels; ++m)
+        {
+            Type8ASatProcessor p;
+            auto* param = p.apvts.getParameter (SatIDs::model);
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) m));
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+            const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+            juce::File file (juce::String (dir) + "/sat_" + juce::String (m) + ".png");
+            file.deleteFile();
+            juce::FileOutputStream out (file);
+            juce::PNGImageFormat().writeImageToStream (img, out);
+        }
     }
-    for (double f : { 30.0, 15000.0 })
+    for (int m = 0; m < Type8ASatProcessor::kNumModels; ++m)
     {
-        const auto o = runSat (0.0f, false, f, 0.03, false);
-        const auto w = runSat (0.0f, true, f, 0.03, false);
-        std::printf ("Sat %5.0f Hz: original %+.2f dB, ampla %+.2f dB\n", f, o.first, w.first);
-        if (w.first < o.first + 3.0) { std::printf ("  a resposta ampla deveria ser bem mais plana aqui\n"); ++failures; }
+        std::printf ("\nSat [%s], 1 kHz a -12 dBFS, nível relativo com compensação automática:\n", names[m].toRawUTF8());
+        for (float d : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+        {
+            const auto r = runSat (m, d, false, 1000.0, 0.25, true);
+            std::printf ("  drive %3.0f%%: %+.2f dB %s\n", d * 100.0f, r.first, r.second ? "INSTÁVEL" : "ok");
+            if (std::abs (r.first) > 4.0) { std::printf ("  compensação fora de ±4 dB\n"); ++failures; }
+        }
+        const auto hi = runSat (m, 0.5f, false, 1000.0, 0.25, true, 96000.0);
+        std::printf ("  96 kHz (sem oversampling), drive 50%%: %+.2f dB %s\n", hi.first, hi.second ? "INSTÁVEL" : "ok");
+        if (std::abs (hi.first) > 4.0) ++failures;
+        for (double f : { 30.0, 15000.0 })
+        {
+            const auto o = runSat (m, 0.0f, false, f, 0.03, false);
+            const auto w = runSat (m, 0.0f, true, f, 0.03, false);
+            std::printf ("  %5.0f Hz: original %+.2f dB, ampla %+.2f dB\n", f, o.first, w.first);
+            if (w.first < o.first - 0.2) { std::printf ("  a resposta ampla não pode ser mais fechada que a original\n"); ++failures; }
+            if (m == 0 && w.first < o.first + 3.0) { std::printf ("  a resposta ampla deveria ser bem mais plana aqui\n"); ++failures; }
+            if (std::abs (w.first) > 2.0) { std::printf ("  a resposta ampla deveria ficar perto de 0 dB\n"); ++failures; }
+        }
     }
 
     std::printf ("%s\n", failures ? "FALHAS" : "OK");
