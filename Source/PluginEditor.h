@@ -54,12 +54,12 @@ private:
     VintageLookAndFeel lnf;
     juce::Image texture;
 
-    Knob input, filament, bVolts, iron, bandwidth, noise, output, mix;
-    juce::ToggleButton interstage { "ALTO" };
-    juce::ComboBox wiring, quality;
-    juce::Label interstageLabel, wiringLabel, qualityLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> interstageAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> wiringAttachment, qualityAttachment;
+    Knob input, gainPot, filament, bVolts, iron, bandwidth, noise, output, mix;
+    juce::ToggleButton gainSwitch { "H" };
+    juce::ComboBox stage3, quality;
+    juce::Label gainSwitchLabel, stage3Label, qualityLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> gainSwitchAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> stage3Attachment, qualityAttachment;
     PlateMeter meter;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Type8AEditor)

@@ -52,7 +52,11 @@ int main()
             m.stage (0).vpq, m.stage (0).iq * 1e3, m.stage (1).vpq, m.stage (1).iq * 1e3, m.stage (2).vpq, m.stage (2).iq * 1e3);
         std::printf ("Ganho pequenos sinais: V1 %.1f  V3 %.2f\n", m.stage (0).smallSignalGain(), m.stage (2).smallSignalGain());
         CHECK (std::abs (m.stage (0).iq * 1e3 - 0.58) < 0.1, "corrente do 102-D fora da folha de dados");
-        CHECK (m.stage (2).iq * 1e3 > 8 && m.stage (2).iq * 1e3 < 13, "corrente do 205 inesperada");
+        // 205-D a 350 V / -22,5 V: folha de dados dá 30 mA; o 8-C indica 15 a 28 mA no 3º estágio
+        CHECK (m.stage (2).iq * 1e3 > 20 && m.stage (2).iq * 1e3 < 32, "corrente do 205 inesperada");
+        ModelSettings s130; s130.stage3At350 = false;
+        ChannelModel m130; m130.applySettings (s130, true); m130.prepare (fs);
+        std::printf ("V3 no modo 130 V / C -9 V: %.2f mA\n", m130.stage (2).iq * 1e3);
     }
 
     // Resposta em frequência em nível baixo
@@ -95,6 +99,37 @@ int main()
         CHECK (r.thdPct > n.thdPct, "filamento fraco deveria distorcer mais");
     }
     {
+        std::printf ("\nPotenciômetro de ganho (−18 dBFS, 1 kHz):\n");
+        for (int step : { 1, 3, 6, 9, 12 })
+        {
+            auto s = def; s.gainPotStep = step;
+            const auto r = tone (s, fs, 1000.0, 0.125);
+            std::printf ("  posição %2d: ganho %6.2f dB THD %6.2f%% (H2 %.2f%% H3 %.2f%%)\n", step, r.gainDb, r.thdPct, r.h2, r.h3);
+        }
+        auto s = def; s.stage3At350 = false;
+        const auto r = tone (s, fs, 1000.0, 0.25);
+        std::printf ("V3 a 130 V: ganho %.2f dB THD %.2f%%\n", r.gainDb, r.thdPct);
+        s = def; s.gainSwitchHigh = false;
+        const auto l = tone (s, fs, 1000.0, 0.25);
+        std::printf ("Chave L: ganho %.2f dB THD %.2f%%\n", l.gainDb, l.thdPct);
+        // blocking: depois de uma rajada forte, o ganho fica baixo e se recupera devagar
+        ChannelModel m; auto sb = def; sb.gainPotStep = 12; m.applySettings (sb, true); m.prepare (fs);
+        for (int i = 0; i < (int) (fs * 0.2); ++i) m.process (0.9 * std::sin (2 * kPi * 1000 * i / fs));
+        // amplitude do 1 kHz por correlação em janelas de 20 ms
+        const int n = (int) (fs * 1.5), w = (int) (fs * 0.02);
+        std::vector<double> y ((size_t) n);
+        for (int i = 0; i < n; ++i) y[(size_t) i] = m.process (0.03 * std::sin (2 * kPi * 1000 * i / fs));
+        auto amp = [&] (int start)
+        {
+            double re = 0, im = 0;
+            for (int i = start; i < start + w; ++i) { re += y[(size_t) i] * std::sin (2 * kPi * 1000 * i / fs); im += y[(size_t) i] * std::cos (2 * kPi * 1000 * i / fs); }
+            return 2 * std::sqrt (re * re + im * im) / w;
+        };
+        const double after = amp ((int) (fs * 0.01)), later = amp (n - w);
+        CHECK (after < later, "esperava ganho reduzido logo após a rajada (blocking)");
+        std::printf ("Blocking: nível 20 ms após rajada %.2f dB em relação ao recuperado\n", 20 * std::log10 (after / later));
+    }
+    {
         auto s = def; s.bVolts = 90.0;
         const auto r = tone (s, fs, 1000.0, 0.25);
         std::printf ("Bateria B 90 V: ganho %.2f dB THD %.2f%%\n", r.gainDb, r.thdPct);
@@ -108,6 +143,7 @@ int main()
                 for (double iron : { 0.0, 1.0 })
                 {
                     ModelSettings s; s.filament = fil; s.bVolts = b; s.iron = iron; s.inputGainDb = 24; s.bandwidth = 1.0; s.noise = 1.0;
+                    s.gainPotStep = 12; s.stage3At350 = b > 100.0;
                     ChannelModel m; m.applySettings (s, true); m.prepare (rate);
                     double peak = 0; bool bad = false;
                     for (int i = 0; i < (int) rate; ++i)

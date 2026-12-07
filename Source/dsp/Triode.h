@@ -1,6 +1,7 @@
 #pragma once
-// Estágio triodo acoplado a transformador, com modelo de Koren ajustado às
-// folhas de dados da Western Electric (102-D e 205-D).
+// Estágio triodo com carga de "retardation coil" (choke) na placa, como no
+// esquemático do 8-A, com modelo de Koren ajustado às folhas de dados da
+// Western Electric (102-D e 205-D).
 //
 // Sem dependências do JUCE: pode ser testado isoladamente.
 
@@ -30,10 +31,10 @@ struct TriodeStage
     TriodeParams tube = kWE102D;
     double vb = 130.0;        // bateria "B" (V)
     double bias = -1.5;       // bateria "C" de grade (V)
-    double rdc = 1500.0;      // resistência DC do primário (Ω)
-    double rac = 150000.0;    // carga AC refletida pelo transformador (Ω)
+    double rdc = 2000.0;      // resistência DC do choke de placa (Ω)
+    double rac = 250000.0;    // carga AC em paralelo com o choke (resistor de grade seguinte ou trafo) (Ω)
+    double chokeHenries = 200.0; // indutância do choke de placa (H)
     double iSatNominal = 5e-3; // limite de emissão com filamento nominal (A)
-    double gridKnee = 0.5;    // "joelho" da condução de grade (V), depende da impedância da fonte
     double filament = 1.0;    // corrente de filamento relativa (reostato)
 
     // ---- estado ----
@@ -41,9 +42,12 @@ struct TriodeStage
     double vpq = 130.0, iq = 0.0;
     double iSat = 5e-3;
 
-    void setSampleRate (double fs, double dcTrackHz = 4.0)
+    // A corrente no choke (iavg) é a corrente de placa filtrada pela constante
+    // L/Rac: di/dt = (Ip - i)·Rac/L. Junto com o rp da válvula (resolvido na reta
+    // de carga) isso dá o corte de graves (rp‖Rac)/(2πL) da ligação choke-capacitor.
+    void setSampleRate (double fs)
     {
-        avgCoeff = 1.0 - std::exp (-2.0 * 3.14159265358979323846 * dcTrackHz / fs);
+        avgCoeff = 1.0 - std::exp (-rac / (chokeHenries * fs));
     }
 
     // Corrente de placa (com limite de emissão) e derivada dI/dVp.
@@ -77,19 +81,9 @@ struct TriodeStage
         return ip / cbrt;
     }
 
-    double gridVoltage (double vin) const
-    {
-        // A grade conduz quando fica positiva; a fonte (secundário do trafo) tem
-        // impedância alta, então a tensão "dobra" suavemente. Acoplamento por
-        // transformador + bateria C: não há "blocking distortion" de capacitor.
-        double vg = bias + vin;
-        if (vg > 0.0) vg = vg / (1.0 + vg / gridKnee);
-        return vg;
-    }
-
     double solve (double vg, double vstart, double ibar, double& ipOut) const
     {
-        // Newton na reta de carga: Vp = Vb - Ip*Rdc - (Ip - Imédio)*Rac.
+        // Newton na reta de carga: Vp = Vb - Ip*Rdc - (Ip - Ichoke)*Rac.
         // Partindo da amostra anterior, converge em 1-3 iterações.
         double x = vstart;
         double ip = 0.0;
@@ -116,7 +110,7 @@ struct TriodeStage
     void updateOperatingPoint (bool resetState)
     {
         iSat = iSatNominal * std::exp (10.0 * (filament - 1.0));
-        // DC: Vp = Vb - Ip*Rdc (o indutor não sustenta queda DC na carga AC)
+        // DC: Vp = Vb - Ip*Rdc (o capacitor de acoplamento bloqueia DC na carga AC)
         double x = vb, ip = 0.0;
         for (int i = 0; i < 40; ++i)
         {
@@ -143,10 +137,9 @@ struct TriodeStage
         return std::abs (a - b) / (2.0 * h);
     }
 
-    // Entrada: sinal AC na grade (V). Saída: variação AC na placa (V).
-    double process (double vin)
+    // Entrada: tensão total de grade (V, já com a polarização). Saída: variação AC na placa (V).
+    double process (double vg)
     {
-        const double vg = gridVoltage (vin);
         double ip;
         vp = solve (vg, vp, iavg, ip);
         iavg += avgCoeff * (ip - iavg);

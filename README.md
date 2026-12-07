@@ -11,52 +11,57 @@ ancestrais diretos do pré-amplificador de estúdio.
 
 ## O que está sendo modelado
 
+Baseado no "Fig. 2: Circuit diagram of No. 8-A amplifier" da Western Electric:
+
 ```
-entrada ─ T1 ─ pot. de grade ─ V1 102-D ─ T2 ─ V2 102-D ─ T3 ─ V3 205 ─ T4 ─ saída
-                                  │              │              │
-              bateria A 12 V (filamentos, reostato) · bateria B +130 V · bateria C (grade)
+entrada ─ trafo de entrada ─ chave H/L ─ V1 102-D ─ choke+C ─ pot. de ganho ─ V2 102-D
+        ─ choke+C ─ 500 kΩ / bateria C ─ V3 205-D ─ choke+C ─ trafo de saída ─ linha
 ```
 
-- **Três estágios triodo acoplados por transformador**, com as válvulas modeladas pela
-  equação de Koren ajustada aos dados publicados da WE (102-D: µ 30, 0,58 mA a 130 V /
-  −1,5 V; 205-D: µ 7,3, rp ≈ 4 kΩ). A reta de carga é resolvida amostra a amostra (Newton).
-- **Condução de grade** quando o sinal passa da polarização da bateria C. Como o acoplamento
-  é por transformador, não existe o "blocking" de capacitor dos amplificadores posteriores.
-- **Quatro transformadores** com núcleo que satura (mais nos graves, como no ferro real),
-  ressonância de dispersão nos agudos e fluxo DC no trafo de saída (o 205 trabalha
-  *single-ended* com ~10 mA).
+- **Três triodos com acoplamento choke-capacitor** ("retardation coil" na placa, capacitor
+  para a grade seguinte). Não há transformador entre estágios.
+- As válvulas usam a equação de Koren ajustada aos dados publicados da WE (102-D: µ 30,
+  0,58 mA a 130 V / −1,5 V; 205-D: µ 7,3, 30 mA a 350 V / −22,5 V). A reta de carga é
+  resolvida amostra a amostra.
+- **Condução de grade e blocking**: picos fortes carregam os capacitores de acoplamento e
+  o estágio "engasga" por alguns décimos de segundo, como no aparelho.
+- **Trafos de entrada e de saída** com núcleo que satura (mais nos graves) e ressonância de
+  dispersão. O de saída é alimentado por capacitor, então não tem fluxo DC.
 - **Alimentação por baterias**: não há zumbido de rede. O chiado opcional é o do 102-D de entrada.
 
-Os detalhes da interpretação do circuito, as fontes e o que é suposição estão em
-[docs/circuito.md](docs/circuito.md).
+O que vem do esquema, o que mudou em relação à primeira versão e o que ainda é estimativa
+estão em [docs/circuito.md](docs/circuito.md).
 
 ## Controles
 
 | Controle | O que faz |
 |---|---|
-| **Entrada** | Potenciômetro na grade do 1º estágio. 0 dB: pico de 0 dBFS ≈ 2 V na grade (a bateria C dá −1,5 V). |
-| **Filamento** | Reostato da bateria A (80–110 %). Abaixo de 100 % a emissão do catodo cai: menos ganho, compressão e distorção "cansada". |
-| **Bateria B** | Tensão de placa (67,5–160 V). Bateria fraca = menos ganho e menos headroom. |
-| **Ferro** | Quão cedo os núcleos dos transformadores saturam. |
-| **Banda** | De "radiodifusão 1923" (estreito, ~70 Hz a 5,5 kHz) até trafos mais largos (~20 Hz a 13 kHz). O padrão fica no meio (~40 Hz a 9 kHz, com o leve pico de ressonância perto de 5 kHz). |
-| **Interestágio ALTO/BAIXO** | Quanto sinal chega aos estágios 2 e 3 (inspirado na chave HIGH/LOW dos 8-B/8-C). O volume é compensado. |
-| **Fiação T2/T3** | Sentido de ligação dos secundários. Cada estágio inverte a fase, então o 2º harmônico dos estágios se *cancela* ou se *soma*. "Mista" é o padrão. |
+| **Entrada** | Nível da fonte. 0 dB: pico de 0 dBFS ≈ 0,5 V na grade de V1. |
+| **Chave de ganho H/L** | A chave do painel: escolhe a derivação do secundário do trafo de entrada (L ≈ −10 dB). |
+| **Ganho** | O potenciômetro de ganho do painel (posições 1 a 12), entre V1 e V2. Controla quanto V2 e V3 são empurrados. A posição 6 é a calibração de 0 dB. |
+| **Filamento** | Reostatos da bateria A (80–110 %). Abaixo de 100 % a emissão cai: menos ganho, compressão e distorção "cansada". |
+| **Bateria B** | Tensão de placa (67,5–160 V, nominal 130 V). A fonte de 350 V acompanha na mesma proporção. |
+| **3º estágio** | 205-D a 350 V com bateria C de −22,5 V (padrão) ou só 130 V com −9 V (menos headroom, satura cedo). |
+| **Ferro** | Quão cedo os núcleos dos trafos de entrada e saída saturam. |
+| **Banda** | Tolerância dos chokes e trafos: de estreito (~100 Hz a 5,5 kHz) a largo (~30 Hz a 15 kHz). |
 | **Ruído** | Chiado/1/f da válvula de entrada. |
 | **Saída / Mix** | Nível final e mistura paralela (com compensação de latência). |
 | **Oversampling** | 1x, 2x (padrão) ou 4x. |
 
-O medidor mostra a corrente média de placa do 205, como os miliamperímetros dos painéis
-da época. Ele cai quando o filamento ou a bateria B estão fracos e mexe com sinal forte.
+A chave H/L, o potenciômetro, a bateria e o filamento mudam o volume de verdade, como no
+aparelho. Use a Saída para compensar. O medidor mostra a corrente de placa do 205-D
+(0 a 40 mA), como os jacks de medição do painel.
 
 ### Como soa (medido pelos testes, com os controles no padrão)
 
 | Nível de entrada (1 kHz) | THD | Caráter |
 |---|---|---|
-| −18 dBFS | 0,3 % | quase limpo, 2º harmônico |
-| −6 dBFS | 1,3 % | cor evidente |
-| 0 dBFS | ~15 % | grade conduzindo, saturação franca |
+| −18 dBFS | 0,4 % | quase limpo, 2º harmônico |
+| −6 dBFS | 1,6 % | cor evidente |
+| 0 dBFS | ~11 % | V3 saturando, 2º e 3º harmônicos |
 
-Nos graves (60 Hz) a saturação do ferro começa mais cedo, como no aparelho real.
+Com o Ganho na posição 12, −18 dBFS já dá ~11 %. Resposta no padrão: −3 dB em ~50 Hz e
+~9 kHz.
 
 ## Compilar
 

@@ -16,8 +16,9 @@ inline constexpr auto filament   = "filament";
 inline constexpr auto bVolts     = "bvolts";
 inline constexpr auto iron       = "iron";
 inline constexpr auto bandwidth  = "bandwidth";
-inline constexpr auto interstage = "interstage";
-inline constexpr auto wiring     = "wiring";
+inline constexpr auto gainSwitch = "gainswitch";
+inline constexpr auto gainPot    = "gainpot";
+inline constexpr auto stage3     = "stage3";
 inline constexpr auto noise      = "noise";
 inline constexpr auto output     = "output";
 inline constexpr auto mix        = "mix";
@@ -56,7 +57,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // corrente de placa do 205 (mA), para o miliamperímetro da interface
+    // corrente de placa do 205-D (mA), para o miliamperímetro da interface
     std::atomic<float> plateMilliamps { 0.0f };
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -83,8 +84,9 @@ private:
     juce::AudioParameterFloat* pBVolts = nullptr;
     juce::AudioParameterFloat* pIron = nullptr;
     juce::AudioParameterFloat* pBandwidth = nullptr;
-    juce::AudioParameterBool* pInterstage = nullptr;
-    juce::AudioParameterChoice* pWiring = nullptr;
+    juce::AudioParameterBool* pGainSwitch = nullptr;
+    juce::AudioParameterInt* pGainPot = nullptr;
+    juce::AudioParameterChoice* pStage3 = nullptr;
     juce::AudioParameterFloat* pNoise = nullptr;
     juce::AudioParameterFloat* pOutput = nullptr;
     juce::AudioParameterFloat* pMix = nullptr;

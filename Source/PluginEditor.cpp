@@ -85,7 +85,7 @@ void VintageLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int
 
 void VintageLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool, bool)
 {
-    // chave de alavanca (tumbler) com placa ALTO / BAIXO
+    // chave de alavanca (tumbler) com placa H / L, como a "gain switch" do 8-A
     const auto area = b.getLocalBounds().toFloat();
     const auto plate = area.withSizeKeepingCentre (26.0f, area.getHeight() - 4.0f);
     g.setGradientFill (ColourGradient (kNickelA, plate.getTopLeft(), kNickelB, plate.getBottomRight(), false));
@@ -100,8 +100,8 @@ void VintageLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool, b
 
     g.setColour (kCream);
     g.setFont (serif (12.0f, true));
-    g.drawText ("ALTO", area.withTrimmedLeft (plate.getRight() - area.getX() + 6.0f).removeFromTop (area.getHeight() * 0.5f), Justification::centredLeft);
-    g.drawText ("BAIXO", area.withTrimmedLeft (plate.getRight() - area.getX() + 6.0f).removeFromBottom (area.getHeight() * 0.5f), Justification::centredLeft);
+    g.drawText ("H", area.withTrimmedLeft (plate.getRight() - area.getX() + 6.0f).removeFromTop (area.getHeight() * 0.5f), Justification::centredLeft);
+    g.drawText ("L", area.withTrimmedLeft (plate.getRight() - area.getX() + 6.0f).removeFromBottom (area.getHeight() * 0.5f), Justification::centredLeft);
 }
 
 void VintageLookAndFeel::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox&)
@@ -154,20 +154,21 @@ void PlateMeter::paint (Graphics& g)
     const auto pivot = Point<float> (c.x, c.y + r * 0.45f);
     const float len = r * 0.95f;
     const float a0 = -0.85f, a1 = 0.85f;
-    constexpr float maxMa = 20.0f;
+    constexpr float maxMa = 40.0f;
 
     g.setColour (kEngrave);
     g.setFont (serif (r * 0.12f));
     for (int i = 0; i <= 20; ++i)
     {
         const float a = a0 + (a1 - a0) * (float) i / 20.0f;
+        const int label = i * 2;
         const bool major = i % 5 == 0;
         const float r1 = len * (major ? 0.82f : 0.87f), r2 = len * 0.93f;
         g.drawLine (pivot.x + r1 * std::sin (a), pivot.y - r1 * std::cos (a), pivot.x + r2 * std::sin (a), pivot.y - r2 * std::cos (a), major ? 1.5f : 0.8f);
         if (major)
         {
             const float rt = len * 0.70f;
-            g.drawText (String (i), Rectangle<float> (30.0f, 14.0f).withCentre ({ pivot.x + rt * std::sin (a), pivot.y - rt * std::cos (a) }), Justification::centred);
+            g.drawText (String (label), Rectangle<float> (30.0f, 14.0f).withCentre ({ pivot.x + rt * std::sin (a), pivot.y - rt * std::cos (a) }), Justification::centred);
         }
     }
     g.setFont (serif (r * 0.11f, true));
@@ -208,6 +209,7 @@ Type8AEditor::Type8AEditor (Type8AProcessor& p)
     }
 
     addKnob (input, ParamIDs::input, "ENTRADA");
+    addKnob (gainPot, ParamIDs::gainPot, "GANHO");
     addKnob (filament, ParamIDs::filament, "FILAMENTO");
     addKnob (bVolts, ParamIDs::bVolts, "BATERIA B");
     addKnob (iron, ParamIDs::iron, "FERRO");
@@ -216,17 +218,17 @@ Type8AEditor::Type8AEditor (Type8AProcessor& p)
     addKnob (output, ParamIDs::output, String::fromUTF8 ("SAÍDA"));
     addKnob (mix, ParamIDs::mix, "MIX");
 
-    addAndMakeVisible (interstage);
-    interstageAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, ParamIDs::interstage, interstage);
+    addAndMakeVisible (gainSwitch);
+    gainSwitchAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, ParamIDs::gainSwitch, gainSwitch);
 
-    wiring.addItemList ({ "Cancela", "Mista", "Soma" }, 1);
+    stage3.addItemList ({ String::fromUTF8 ("130 V / C −9 V"), String::fromUTF8 ("350 V / C −22,5 V") }, 1);
     quality.addItemList ({ "1x", "2x", "4x" }, 1);
-    addAndMakeVisible (wiring);
+    addAndMakeVisible (stage3);
     addAndMakeVisible (quality);
-    wiringAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ParamIDs::wiring, wiring);
+    stage3Attachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ParamIDs::stage3, stage3);
     qualityAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ParamIDs::quality, quality);
 
-    for (auto [label, text] : { std::pair { &interstageLabel, "INTERESTÁGIO" }, { &wiringLabel, "FIAÇÃO T2/T3" }, { &qualityLabel, "OVERSAMPLING" } })
+    for (auto [label, text] : { std::pair { &gainSwitchLabel, "CHAVE DE GANHO" }, { &stage3Label, "3º ESTÁGIO" }, { &qualityLabel, "OVERSAMPLING" } })
     {
         label->setText (String::fromUTF8 (text), dontSendNotification);
         label->setFont (serif (12.0f, true));
@@ -249,7 +251,7 @@ Type8AEditor::~Type8AEditor()
 void Type8AEditor::addKnob (Knob& k, const char* paramId, const String& caption)
 {
     k.slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
-    k.slider.setTextBoxStyle (Slider::TextBoxBelow, false, 90, 18);
+    k.slider.setTextBoxStyle (Slider::TextBoxBelow, false, 84, 18);
     k.slider.setColour (Slider::textBoxOutlineColourId, kBrass.withAlpha (0.3f));
     k.slider.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
     addAndMakeVisible (k.slider);
@@ -284,7 +286,7 @@ void Type8AEditor::paint (Graphics& g)
     g.setFont (serif (28.0f, true));
     g.drawText ("TYPE 8-A", plate.withTrimmedBottom (22.0f), Justification::centredBottom);
     g.setFont (serif (11.0f));
-    g.drawText (String::fromUTF8 ("AMPLIFICADOR DE MICROFONE  ·  1923  ·  102-D  102-D  205"), plate.withTrimmedTop (42.0f).withTrimmedBottom (6.0f), Justification::centred);
+    g.drawText (String::fromUTF8 ("AMPLIFICADOR  ·  1923  ·  102-D  102-D  205-D"), plate.withTrimmedTop (42.0f).withTrimmedBottom (6.0f), Justification::centred);
     for (auto pt : { Point<float> (plate.getX() + 10, plate.getCentreY()), Point<float> (plate.getRight() - 10, plate.getCentreY()) })
         drawScrew (g, pt, 4.0f);
 
@@ -295,7 +297,7 @@ void Type8AEditor::paint (Graphics& g)
 
     g.setColour (kCream.withAlpha (0.4f));
     g.setFont (serif (10.0f));
-    g.drawText (String::fromUTF8 ("BATERIAS:  A 12 V  ·  B 130 V  ·  C −1,5 / −4,5 V"), Rectangle<float> (290.0f, 432.0f, 548.0f, 20.0f), Justification::centred);
+    g.drawText (String::fromUTF8 ("BATERIAS:  A 12 V  ·  B 130 V e 350 V  ·  C −9 V ou −22,5 V"), Rectangle<float> (290.0f, 432.0f, 548.0f, 20.0f), Justification::centred);
 }
 
 void Type8AEditor::resized()
@@ -303,26 +305,28 @@ void Type8AEditor::resized()
     meter.setBounds (39, 108, 220, 200);
 
     const int lx = 40, lw = 220;
-    interstageLabel.setBounds (lx, 318, 110, 18);
-    interstage.setBounds (lx + 110, 312, 110, 44);
-    wiringLabel.setBounds (lx, 364, 110, 22);
-    wiring.setBounds (lx + 110, 364, lw - 110, 24);
+    gainSwitchLabel.setBounds (lx, 318, 110, 18);
+    gainSwitch.setBounds (lx + 110, 312, 110, 44);
+    stage3Label.setBounds (lx, 364, 110, 22);
+    stage3.setBounds (lx + 100, 364, lw - 100, 24);
     qualityLabel.setBounds (lx, 396, 110, 22);
-    quality.setBounds (lx + 110, 396, lw - 110, 24);
+    quality.setBounds (lx + 100, 396, lw - 100, 24);
 
-    Knob* row1[] = { &input, &filament, &bVolts, &iron };
+    Knob* row1[] = { &input, &gainPot, &filament, &bVolts, &iron };
     Knob* row2[] = { &bandwidth, &noise, &output, &mix };
-    auto place = [] (Knob* const* row, int y)
+    auto place = [] (Knob* const* row, int count, int y)
     {
-        for (int i = 0; i < 4; ++i)
+        const int pitch = 108;
+        const int x0 = 296 + (5 - count) * pitch / 2;
+        for (int i = 0; i < count; ++i)
         {
-            const int x = 300 + i * 134;
-            row[i]->label.setBounds (x, y, 128, 18);
-            row[i]->slider.setBounds (x + 14, y + 18, 100, 120);
+            const int x = x0 + i * pitch;
+            row[i]->label.setBounds (x, y, pitch, 18);
+            row[i]->slider.setBounds (x + 6, y + 18, 96, 120);
         }
     };
-    place (row1, 112);
-    place (row2, 274);
+    place (row1, 5, 112);
+    place (row2, 4, 274);
 }
 
 void Type8AEditor::timerCallback()

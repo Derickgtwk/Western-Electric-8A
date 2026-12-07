@@ -26,10 +26,13 @@ AudioProcessorValueTreeState::ParameterLayout Type8AProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { ParamIDs::bandwidth, 1 }, "Banda",
         NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.5f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
 
-    layout.add (std::make_unique<AudioParameterBool> (ParameterID { ParamIDs::interstage, 1 }, String::fromUTF8 ("Interestágio alto"), true));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { ParamIDs::gainSwitch, 1 }, "Chave de ganho H", true));
 
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::wiring, 1 }, String::fromUTF8 ("Fiação"),
-        StringArray { "Cancela", "Mista", "Soma" }, 1));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { ParamIDs::gainPot, 1 }, String::fromUTF8 ("Potenciômetro de ganho"),
+        1, we8a::ChannelModel::kPotSteps, we8a::ChannelModel::kDefaultPotStep));
+
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::stage3, 1 }, String::fromUTF8 ("3º estágio"),
+        StringArray { String::fromUTF8 ("130 V / C −9 V"), String::fromUTF8 ("350 V / C −22,5 V") }, 1));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { ParamIDs::noise, 1 }, String::fromUTF8 ("Ruído"),
         NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction (pct)));
@@ -57,13 +60,14 @@ Type8AProcessor::Type8AProcessor()
     pBVolts     = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::bVolts));
     pIron       = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::iron));
     pBandwidth  = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::bandwidth));
-    pInterstage = dynamic_cast<AudioParameterBool*> (apvts.getParameter (ParamIDs::interstage));
-    pWiring     = dynamic_cast<AudioParameterChoice*> (apvts.getParameter (ParamIDs::wiring));
+    pGainSwitch = dynamic_cast<AudioParameterBool*> (apvts.getParameter (ParamIDs::gainSwitch));
+    pGainPot    = dynamic_cast<AudioParameterInt*> (apvts.getParameter (ParamIDs::gainPot));
+    pStage3     = dynamic_cast<AudioParameterChoice*> (apvts.getParameter (ParamIDs::stage3));
     pNoise      = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::noise));
     pOutput     = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::output));
     pMix        = dynamic_cast<AudioParameterFloat*> (apvts.getParameter (ParamIDs::mix));
     pQuality    = dynamic_cast<AudioParameterChoice*> (apvts.getParameter (ParamIDs::quality));
-    jassert (pInput && pFilament && pBVolts && pIron && pBandwidth && pInterstage && pWiring && pNoise && pOutput && pMix && pQuality);
+    jassert (pInput && pFilament && pBVolts && pIron && pBandwidth && pGainSwitch && pGainPot && pStage3 && pNoise && pOutput && pMix && pQuality);
 
     models[1].setNoiseSeed (0x2545F4914F6CDD1Dull);
 }
@@ -136,8 +140,9 @@ we8a::ModelSettings Type8AProcessor::readTargets() const
     s.filament = pFilament->get();
     s.iron = pIron->get();
     s.bandwidth = pBandwidth->get();
-    s.interstageHigh = pInterstage->get();
-    s.wiring = pWiring->getIndex();
+    s.gainSwitchHigh = pGainSwitch->get();
+    s.gainPotStep = pGainPot->get();
+    s.stage3At350 = pStage3->getIndex() == 1;
     s.noise = pNoise->get();
     return s;
 }
