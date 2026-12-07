@@ -1,0 +1,95 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+            pluginval: pluginval_Linux.zip
+          - name: macOS
+            os: macos-latest
+            pluginval: pluginval_macOS.zip
+          - name: Windows
+            os: windows-latest
+            pluginval: pluginval_Windows.zip
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependências do Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev xvfb ninja-build
+
+      - name: Configurar
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          elif [ "$RUNNER_OS" == "Linux" ]; then
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          else
+            cmake -B build
+          fi
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Testes do modelo
+        run: ctest --test-dir build -C Release -R modelo --output-on-failure
+
+      - name: Testes do processador
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a ctest --test-dir build -C Release -R processador --output-on-failure
+          else
+            ctest --test-dir build -C Release -R processador --output-on-failure
+          fi
+
+      - name: pluginval (VST3)
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
+          unzip -q pluginval.zip -d pluginval
+          VST3="build/Type8A_artefacts/Release/VST3/Type 8A.vst3"
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            PV=pluginval/pluginval.app/Contents/MacOS/pluginval
+          elif [ "$RUNNER_OS" == "Windows" ]; then
+            PV=pluginval/pluginval.exe
+          else
+            PV="xvfb-run -a pluginval/pluginval"
+          fi
+          $PV --strictness-level 8 --validate-in-process --skip-gui-tests --timeout-ms 600000 --validate "$VST3"
+
+      - name: Empacotar
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R "build/Type8A_artefacts/Release/VST3/Type 8A.vst3" dist/
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cp -R "build/Type8A_artefacts/Release/AU/Type 8A.component" dist/
+            cp -R "build/Type8A_artefacts/Release/Standalone/Type 8A.app" dist/
+          elif [ "$RUNNER_OS" == "Windows" ]; then
+            cp "build/Type8A_artefacts/Release/Standalone/Type 8A.exe" dist/
+          else
+            cp "build/Type8A_artefacts/Release/Standalone/Type 8A" dist/
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Type8A-${{ matrix.name }}
+          path: dist
