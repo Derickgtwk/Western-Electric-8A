@@ -72,6 +72,35 @@ double measureGain (double fs, Fn&& process)
     return 2.0 * std::sqrt (re * re + im * im) / n / a;
 }
 
+// Ajusta a escala de cada trafo para que o satLevel valha na escala do sinal
+// de entrada do plugin (como no WE 8-A): mede, com sinal pequeno em 1 kHz e o
+// Drive em 0 dB, a amplitude na entrada de cada trafo por unidade de entrada.
+// Sem isso o trafo recebia volts de placa e saturava nos graves com qualquer nível.
+template <typename Fn>
+void calibrateTransformers (double fs, Fn&& process, std::initializer_list<Transformer*> list)
+{
+    for (auto* t : list) t->inputScale = 1.0;
+    const double f = 1000.0, a = 1e-3;
+    const int settle = (int) (fs * 0.4);
+    const int n = (int) (fs / f) * 40;
+    double re[8] = {}, im[8] = {};
+    for (int i = 0; i < settle + n; ++i)
+    {
+        const double ph = 2.0 * kPi * f * i / fs;
+        process (a * std::sin (ph));
+        if (i < settle) continue;
+        int k = 0;
+        for (auto* t : list) { re[k] += t->lastIn * std::sin (ph); im[k] += t->lastIn * std::cos (ph); ++k; }
+    }
+    int k = 0;
+    for (auto* t : list)
+    {
+        const double g = 2.0 * std::sqrt (re[k] * re[k] + im[k] * im[k]) / n / a;
+        t->inputScale = g > 1e-9 ? 1.0 / g : 1.0;
+        ++k;
+    }
+}
+
 inline void setTransformer (Transformer& t, double fs, double lo, double hi, double q, double sat, bool wide)
 {
     t.lowHz = lo * (wide ? 0.2 : 1.0);
@@ -107,7 +136,7 @@ struct EngineWE8 final : SatEngine
 // alimenta um trafo de saída com a carga recomendada de 12 kΩ.
 struct Engine101D final : SatEngine
 {
-    static constexpr double kInputVolts = 0.6;
+    double kInputVolts = 1.0;
     static constexpr double kPad23 = 0.22;   // atenuador entre 2º e 3º estágios (estimado)
 
     Transformer tin, tout;
@@ -164,6 +193,8 @@ struct Engine101D final : SatEngine
         resetState();
         const double saved = inGain;
         inGain = kInputVolts;
+        detail::calibrateTransformers (fs, [this] (double s) { return raw (s); }, { &tin, &tout });
+        resetState();
         norm = 1.0 / detail::measureGain (fs, [this] (double s) { return raw (s); });
         inGain = saved;
         resetState();
@@ -197,7 +228,7 @@ struct Engine101D final : SatEngine
 // Sem trafo de entrada (no U47 a cápsula vai direto à grade).
 struct EngineVF14 final : SatEngine
 {
-    static constexpr double kInputVolts = 0.5;
+    double kInputVolts = 1.5;
 
     GridCircuit g;
     Stage v;
@@ -241,6 +272,8 @@ struct EngineVF14 final : SatEngine
         resetState();
         const double saved = inGain;
         inGain = kInputVolts;
+        detail::calibrateTransformers (fs, [this] (double s) { return raw (s); }, { &tout });
+        resetState();
         norm = 1.0 / detail::measureGain (fs, [this] (double s) { return raw (s); });
         inGain = saved;
         resetState();
@@ -271,14 +304,14 @@ struct EngineVF14 final : SatEngine
 // potenciômetro de 100 kΩ; V2 triodo, catodo 2000 + 270 Ω, placa no trafo T2.
 struct EngineRCA final : SatEngine
 {
-    static constexpr double kInputVolts = 0.02;  // nível na entrada do BA-11A (estimado)
+    double kInputVolts = 0.03;  // nível na entrada do BA-11A (estimado)
     static constexpr double kBA2Pot = 0.3;       // posição do potenciômetro do BA-2A (estimada)
     double kFeedbackBeta = 2000.0 / (2000.0 + 100000.0);
 
     // BA-11A
     Transformer t1a, t2a;
     PentodeStage a1;
-    GridCircuit ga2;
+    GridCircuit ga1, ga2;
     detail::OnePoleLP millerA2;
     Stage a2;
     // BA-2A
@@ -309,10 +342,9 @@ struct EngineRCA final : SatEngine
 
         a2.tube = kEF37ATriode; a2.vb = 280.0; a2.rkBypassed = 1350.0; a2.ckFarads = 40e-6; a2.iSat = 30e-3;
         a2.setInductiveLoad (300.0, 15000.0, wide ? 2.0 : 7.0);
-        ga2.rs = 300000.0; ga2.rg = 820000.0; ga2.capFarads = 0.047e-6;
-        // condução de grade suave (estimada): com 2e-4 o laço de realimentação
-        // ficava preso em bloqueio de grade depois de um transiente forte
-        ga2.kg = 5e-6;
+        // secundário do T1 (1:20,5 de 250/600 Ω) visto pela grade: ~50 kΩ (estimado)
+        ga1.rs = 50000.0; ga1.rg = std::numeric_limits<double>::infinity(); ga1.capFarads = 0.0; ga1.kg = 2e-4;
+        ga2.rs = 300000.0; ga2.rg = 820000.0; ga2.capFarads = 0.047e-6; ga2.kg = 2e-4;
 
         b1.tube = kEF37ATriode; b1.vb = 280.0; b1.rkBypassed = 1500.0; b1.ckFarads = 40e-6; b1.iSat = 30e-3;
         b1.setRcLoad (120000.0, 133000.0, 0.5e-6);
@@ -340,10 +372,11 @@ struct EngineRCA final : SatEngine
     {
         a1.prepare (fs);
         a2.prepare (fs); b1.prepare (fs); b2.prepare (fs);
+        ga1.bias = -a1.ikq * a1.rk;
         ga2.bias = -a2.iq * a2.rkBypassed;
         gb1.bias = -b1.iq * b1.rkBypassed;
         gb2.bias = -b2.iq * b2.rkBypassed;
-        for (auto* gc : { &ga2, &gb1, &gb2 }) gc->prepare (fs);
+        for (auto* gc : { &ga1, &ga2, &gb1, &gb2 }) gc->prepare (fs);
         for (auto* t : { &t1a, &t2a, &t1b, &t2b }) t->reset();
         millerA2.y = 0.0;
         shelfX1 = shelfY1 = 0.0;
@@ -362,7 +395,8 @@ struct EngineRCA final : SatEngine
 
     double ba11 (double x)
     {
-        const double u = t1a.process (x) * inGain * 20.5;
+        // grade do pentodo direto no secundário do T1: conduz e grampeia os picos positivos
+        const double u = ga1.process (t1a.process (x) * inGain * 20.5) - ga1.bias;
 
         // guarda a última avaliação do laço para gravar o estado sem resolver de novo
         PentodeStage::Result r1 {};
@@ -378,12 +412,38 @@ struct EngineRCA final : SatEngine
         // em regime normal converge em 1–2 avaliações do laço
         double vf = 2.0 * lastFb - prevFb;
         double f0 = vf - kFeedbackBeta * loop (vf);
-        for (int i = 0; i < 6 && std::abs (f0) > 1e-7; ++i)
+        for (int i = 0; i < 4 && std::abs (f0) > 1e-7; ++i)
         {
             const double next = vf - f0 / lastSlope;
             const double f1 = next - kFeedbackBeta * loop (next);
             updateSlope (next - vf, f1 - f0);
             vf = next; f0 = f1;
+        }
+
+        if (std::abs (f0) > 1e-6)
+        {
+            // Saturação forte: a secante pode não convergir. f(vf) = vf - β·A(vf)
+            // cresce com vf e β·A é limitado, então dá para cercar a raiz e
+            // fechar com regula falsi (Illinois), que sempre converge.
+            double lo = vf, flo = f0, hi = vf, fhi = f0;
+            for (double d = 0.05; d < 64.0 && flo * fhi > 0.0; d *= 2.0)
+            {
+                if (f0 > 0.0) { hi = lo; fhi = flo; lo = vf - d; flo = lo - kFeedbackBeta * loop (lo); }
+                else          { lo = hi; flo = fhi; hi = vf + d; fhi = hi - kFeedbackBeta * loop (hi); }
+            }
+            if (flo * fhi <= 0.0)
+            {
+                int side = 0;
+                for (int i = 0; i < 40; ++i)
+                {
+                    vf = (lo * fhi - hi * flo) / (fhi - flo);
+                    f0 = vf - kFeedbackBeta * loop (vf);
+                    if (std::abs (f0) < 1e-7 || hi - lo < 1e-9) break;
+                    if (f0 * fhi > 0.0) { hi = vf; fhi = f0; if (side == 1) flo *= 0.5; side = 1; }
+                    else                { lo = vf; flo = f0; if (side == -1) fhi *= 0.5; side = -1; }
+                }
+            }
+            loop (vf); // deixa r1, x2 e ip2 coerentes com o vf final
         }
         prevFb = lastFb;
         lastFb = vf;
@@ -421,6 +481,8 @@ struct EngineRCA final : SatEngine
         resetState();
         const double saved = inGain;
         inGain = kInputVolts;
+        detail::calibrateTransformers (fs, [this] (double s) { return raw (s); }, { &t1a, &t2a, &t1b, &t2b });
+        resetState();
         norm = 1.0 / detail::measureGain (fs, [this] (double s) { return raw (s); });
         inGain = saved;
         resetState();

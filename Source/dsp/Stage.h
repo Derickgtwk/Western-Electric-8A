@@ -112,9 +112,15 @@ struct Stage
     // Retorna a tensão de placa; ipOut recebe a corrente.
     double solve (double vg, double vext, double& ipOut) const
     {
+        // g(Ip) = Ip - I(Vgk(Ip), Vpk(Ip)) cresce com Ip. A raiz fica entre 0 e a
+        // corrente que leva a placa até o catodo: Newton protegido por bissecção.
+        // (Sem a proteção, com a grade muito positiva o passo levava a placa abaixo
+        // de zero, o modelo dava corrente nula e a válvula "travava" cortada.)
         const double rt = rdc + rac;
-        double ip = std::max (0.0, ipOut);
-        for (int i = 0; i < 10; ++i)
+        const double vtop = vb + iavg * rac - vkb - vext;
+        double lo = 0.0, hi = std::max (0.0, vtop / (rt + rkUnbypassed));
+        double ip = std::clamp (ipOut, lo, hi);
+        for (int i = 0; i < 40; ++i)
         {
             const double vk = vkb + ip * rkUnbypassed + vext;
             const double vplate = vb - ip * rt + iavg * rac;
@@ -122,9 +128,12 @@ struct Stage
             double dl;
             const double model = emissionLimit (c.ip, dl);
             const double f = ip - model;
+            if (f > 0.0) hi = ip; else lo = ip;
             const double df = 1.0 + dl * (c.gm * rkUnbypassed + c.gp * (rt + rkUnbypassed));
-            const double step = f / df;
-            ip = std::max (0.0, ip - step);
+            double next = ip - f / df;
+            if (! (next >= lo && next <= hi)) next = 0.5 * (lo + hi);
+            const double step = next - ip;
+            ip = next;
             if (std::abs (step) < 1e-10 + 1e-6 * ip) break;
         }
         ipOut = ip;
@@ -231,7 +240,7 @@ struct PentodeStage
     double rk = 2000.0;           // sem desacoplamento (recebe também a realimentação)
 
     double vg2 = 100.0, vpq = 0.0, iq = 0.0, ikq = 0.0;
-    double iavg = 0.0, avgCoeff = 1e-3, dtScreen = 1e-5, lastIk = 0.0;
+    double iavg = 0.0, avgCoeff = 1e-3, dtScreen = 1e-5, lastIk = 0.0, lastVp = 0.0;
 
     struct Result { double ik, ip, vp; };
 
@@ -256,6 +265,30 @@ struct PentodeStage
 
     double rth() const { return rPlate * rGridNext / (rPlate + rGridNext); }
 
+    // Tensão de placa com a corrente de catodo dada: g(Vp) = Vp - Vth + Ik·F(Vp - Vk)·R = 0.
+    // g é crescente em Vp, com raiz entre Vk (F = 0) e Vth: Newton protegido por
+    // bissecção. (Uma iteração de ponto fixo aqui diverge quando o pentodo encosta
+    // no joelho, e a placa pulava entre valores sem sentido.)
+    double solvePlate (double ik, double vth, double r, double guess) const
+    {
+        const double vk = ik * rk;
+        double lo = vk, hi = std::max (vk, vth);
+        double v = std::clamp (guess, lo, hi);
+        const double c = tube.frac * (2.0 / 3.14159265358979323846);
+        for (int i = 0; i < 30; ++i)
+        {
+            const double x = std::max (0.0, v - vk) / tube.kvb;
+            const double g = v - vth + ik * r * c * std::atan (x);
+            if (g > 0.0) hi = v; else lo = v;
+            const double dg = 1.0 + ik * r * c / (tube.kvb * (1.0 + x * x));
+            double next = v - g / dg;
+            if (! (next > lo && next < hi)) next = 0.5 * (lo + hi);
+            if (std::abs (next - v) < 1e-7) { v = next; break; }
+            v = next;
+        }
+        return v;
+    }
+
     Result solve (double vg, double vext) const
     {
         // Ik com degeneração no catodo; Vp pela reta de carga (2 passes para a fração de placa)
@@ -271,13 +304,8 @@ struct PentodeStage
         }
         const double r = rth();
         const double vth = vb - iavg * rPlate + iavg * r; // Vb - Imédio·Rp + Imédio·(Rp‖Rg)
-        double vplate = vpq, ip = 0.0;
-        for (int i = 0; i < 4; ++i)
-        {
-            ip = ik * plateFraction (vplate - ik * rk);
-            vplate = vth - ip * r;
-        }
-        return { ik, ip, vplate };
+        const double vplate = solvePlate (ik, vth, r, lastVp);
+        return { ik, ik * plateFraction (vplate - ik * rk), vplate };
     }
 
     double peek (double vg, double vext) const { return solve (vg, vext).vp - vpq; }
@@ -288,6 +316,7 @@ struct PentodeStage
     double commitSolved (const Result& r)
     {
         lastIk = r.ik;
+        lastVp = r.vp;
         iavg += avgCoeff * (r.ip - iavg);
         // tela alimentada por resistor com capacitor: cede devagar com sinal forte
         vg2 += dtScreen * ((vb - vg2) / rScreen - (r.ik - r.ip));
@@ -309,8 +338,8 @@ struct PentodeStage
                 const double f = ik - cathodeCurrent (-ik * rk, screen, d);
                 ik = std::max (0.0, ik - f / (1.0 + d * rk));
             }
-            vplate = vb * 0.5; ip = 0.0;
-            for (int j = 0; j < 40; ++j) { ip = ik * plateFraction (vplate - ik * rk); vplate = vb - ip * rPlate; }
+            vplate = solvePlate (ik, vb, rPlate, vb * 0.5);
+            ip = ik * plateFraction (vplate - ik * rk);
             return screen - (vb - (ik - ip) * rScreen);
         };
         double lo = 0.5, hi = vb, screen = 0.5 * vb, ik = 0.0, ip = 0.0, vplate = vb;
@@ -323,6 +352,7 @@ struct PentodeStage
         vg2 = screen;
         iavg = iq;
         lastIk = ikq;
+        lastVp = vpq;
     }
 
     double smallSignalGain() const

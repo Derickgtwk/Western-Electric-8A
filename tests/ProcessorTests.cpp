@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 int main()
 {
@@ -165,6 +166,54 @@ int main()
             if (w.first < o.first - 0.2) { std::printf ("  a resposta ampla não pode ser mais fechada que a original\n"); ++failures; }
             if (m == 0 && w.first < o.first + 3.0) { std::printf ("  a resposta ampla deveria ser bem mais plana aqui\n"); ++failures; }
             if (std::abs (w.first) > 2.0) { std::printf ("  a resposta ampla deveria ficar perto de 0 dB\n"); ++failures; }
+        }
+    }
+
+    // Motores direto (96 kHz): pegam os defeitos que já apareceram
+    //  - trafo recebendo volts de placa: distorcia nos graves com qualquer nível
+    //  - válvula "travada" cortada com a grade muito positiva: o som sumia com sinal quente
+    {
+        auto tone = [] (we8a::SatEngine& e, double f, double a, double& thd)
+        {
+            const double fs = 96000.0, pi = juce::MathConstants<double>::pi;
+            const int settle = (int) fs / 2, n = (int) (fs / f) * (int) std::max (4.0, f / 10.0);
+            std::vector<double> y ((size_t) n);
+            for (int i = 0; i < settle; ++i) e.process (a * std::sin (2 * pi * f * i / fs));
+            for (int i = 0; i < n; ++i) y[(size_t) i] = e.process (a * std::sin (2 * pi * f * (i + settle) / fs));
+            auto mag = [&] (int k)
+            {
+                double re = 0, im = 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double ph = 2 * pi * f * k * (i + settle) / fs;
+                    re += y[(size_t) i] * std::sin (ph); im += y[(size_t) i] * std::cos (ph);
+                }
+                return 2.0 * std::sqrt (re * re + im * im) / n;
+            };
+            const double h1 = mag (1);
+            double hs = 0;
+            for (int k = 2; k < 10; ++k) { const double h = mag (k); hs += h * h; }
+            thd = 100.0 * std::sqrt (hs) / std::max (1e-12, h1);
+            return 20.0 * std::log10 (std::max (1e-12, h1) / a);
+        };
+
+        for (int m = 0; m < Type8ASatProcessor::kNumModels; ++m)
+        {
+            double thdLow = 0, thdHot = 0;
+            auto e = we8a::makeSatEngine (m);
+            e->prepare (96000.0);
+            e->setInputDb (-12.0);
+            tone (*e, 50.0, 0.125, thdLow);
+            e = we8a::makeSatEngine (m);
+            e->prepare (96000.0);
+            e->setInputDb (24.0);
+            double worst = 100.0;
+            for (double f : { 100.0, 1000.0 })
+                worst = std::min (worst, tone (*e, f, 1.0, thdHot));
+            std::printf ("[%s] 50 Hz a -18 dBFS com Drive 0 %%: THD %.2f %%; 0 dBFS com Drive 100 %%: ganho mínimo %+.1f dB\n",
+                         names[m].toRawUTF8(), thdLow, worst);
+            if (thdLow > 1.0) { std::printf ("  graves distorcendo com sinal baixo (escala do trafo?)\n"); ++failures; }
+            if (worst < -10.0) { std::printf ("  o som some com sinal quente (válvula travada?)\n"); ++failures; }
         }
     }
 

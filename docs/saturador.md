@@ -7,12 +7,12 @@ modelo. A troca de modelo faz um crossfade de 30 ms.
 
 Os números abaixo são de 1 kHz em −18 dBFS, a 96 kHz.
 
-| Modelo | Válvulas | Caráter | THD no Drive 33 % (0 dB) | Resposta original |
-|---|---|---|---|---|
-| **WE 8-A** | 102-D, 102-D, 205-D | 2º harmônico, depois 3º e blocking no 205-D | 0,37 % | −3 dB em ~50 Hz e ~9 kHz |
-| **101-D ×4 RC** | 4 × 101-D | quase limpo, depois **3º harmônico** (o 2º se cancela entre os estágios invertidos) | 0,18 % | −12 dB em 20 Hz, −5,6 dB em 15 kHz |
-| **VF14 (U47)** | VF14 como triodo | 2º harmônico limpo, satura tarde e devagar | 0,17 % | −3,9 dB em 20 kHz, graves pelo trafo de saída |
-| **BA-11A → BA-2A** | EF37A (pentodo e triodos) | 2º harmônico; a realimentação do BA-11A segura até perto do fim do Drive | 0,69 % | −6 dB em 20 Hz, −2,6 dB em 20 kHz, brilho leve em 10 kHz |
+| Modelo | Válvulas | Caráter | THD, Drive 33 % (0 dB) | THD, Drive 100 % (+24 dB) | Resposta original |
+|---|---|---|---|---|---|
+| **WE 8-A** | 102-D, 102-D, 205-D | 2º harmônico, depois 3º e blocking no 205-D | 0,37 % | 38 % | −3 dB em ~50 Hz e ~9 kHz |
+| **101-D ×4 RC** | 4 × 101-D | o mais limpo até o meio do Drive; depois 2º e 3º juntos | 0,05 % | 18 % | −12 dB em 20 Hz, −5,6 dB em 15 kHz |
+| **VF14 (U47)** | VF14 como triodo | 2º harmônico; no fim do Drive o 3º alcança; graves saturam no trafo de saída | 0,51 % | 20 % | −7,7 dB em 20 Hz, −3,9 dB em 20 kHz |
+| **BA-11A → BA-2A** | EF37A (pentodo e triodos) | o mais colorido no começo (2º harmônico), e a realimentação segura até o fim | 0,99 % | 16 % | −6 dB em 20 Hz, −2,6 dB em 20 kHz, brilho leve em 10 kHz |
 
 **Resposta Ampla** abre os trafos e chokes (corte de graves ÷5, de agudos ×4) e, no RCA, tira
 a rede de ênfase do BA-2A. Os acoplamentos RC continuam: no 101-D ainda fica −1,5 dB em 30 Hz.
@@ -53,12 +53,32 @@ Todos os arquivos enviados abriram e foram lidos: `101D.pdf`, `RCA-BA-11A.pdf`,
   amplificador RC como triodo. O ajuste erra até ~25 a 30 % nos pontos extremos dessas tabelas.
 - **Estimado:** fator de realimentação (2 kΩ / 102 kΩ), relações e banda dos trafos do BA-2A,
   posição do potenciômetro do BA-2A (0,3), nível entre os dois módulos, capacitância Miller do
-  2º estágio do BA-11A e a condução de grade desse estágio, que foi suavizada: com o valor
-  normal o laço de realimentação ficava preso em bloqueio de grade depois de um transiente forte.
+  2º estágio do BA-11A e a impedância do secundário do T1 vista pela grade do pentodo (~50 kΩ,
+  que define o quanto a grade grampeia quando fica positiva).
+
+## Correções depois da primeira versão
+
+A primeira versão dos três modelos novos tinha três defeitos, que deixavam a distorção forte
+estranha (principalmente no RCA):
+
+1. **Trafos na escala errada.** Os trafos recebiam a tensão de placa em volts, numa escala em
+   que o núcleo satura com ~1. Resultado: os graves distorciam com qualquer nível (até 40 % de
+   THD em 50 Hz com o Drive no mínimo) e boa parte da "saturação" era do ferro, não das válvulas.
+   Agora cada trafo é calibrado na preparação para saturar no mesmo ponto relativo que no WE 8-A.
+2. **Placa do pentodo instável.** Com o pentodo do BA-11A encostando no joelho, a conta da tensão
+   de placa oscilava entre valores sem sentido; a realimentação não convergia e aparecia ruído e
+   sub-harmônicos (até −12 dBc). Agora é resolvida com Newton protegido por bissecção.
+3. **Triodo "travado".** Com a grade muito positiva, o solver do triodo levava a placa abaixo de
+   zero e devolvia corrente nula: a válvula ficava cortada e o som sumia (até −43 dB). Mesma
+   correção. A condução de grade do 2º estágio do BA-11A voltou ao valor normal.
+
+Com isso o nível de entrada de cada circuito foi recalibrado (estimado) para que o Drive vá de
+quase limpo a saturação forte com sinal em −18 dBFS. Os testes agora checam os graves com sinal
+baixo e o ganho com 0 dBFS e Drive no máximo em todos os modelos.
 
 ## Custo de CPU
 
 Por canal, por amostra processada, numa máquina de nuvem de 2,3 GHz (um computador de mesa
-atual deve levar cerca de metade): WE 8-A ~0,8 µs, 101-D ~1,0 µs, VF14 ~0,3 µs, RCA ~2,0 µs.
+atual deve levar cerca de metade): WE 8-A ~0,8 µs, 101-D ~1,0 µs, VF14 ~0,3 µs, RCA ~2,4 µs.
 O oversampling é 2x abaixo de 88,2 kHz e desligado de 88,2 kHz para cima, para o custo não
 dobrar em sessões de taxa alta.

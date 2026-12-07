@@ -51,6 +51,8 @@ struct Transformer
     double q = 0.8;
     double satLevel = 1.0;  // amplitude de um seno de 50 Hz que atinge o fluxo de saturação
     double dcFlux = 0.0;    // fluxo DC relativo (corrente de placa no primário, single-ended)
+    double inputScale = 1.0;// converte o sinal do circuito (V) para a escala em que satLevel vale
+    double lastIn = 0.0;    // última entrada (para medir o nível no ponto do trafo)
 
     // ---- estado ----
     double fs = 48000.0;
@@ -98,8 +100,10 @@ struct Transformer
         return i - i0;
     }
 
-    double process (double v)
+    double process (double vIn)
     {
+        lastIn = vIn;
+        const double v = vIn * inputScale;
         // phi_n = phi_{n-1} + h/2 * (vL_n + vL_{n-1}),  vL = v - i(phi)
         const double c = phi + h2 * vLprev + h2 * v;
         double p = phi;
@@ -116,7 +120,7 @@ struct Transformer
         const double vL = v - magnetizing (p, d);
         phi = p;
         vLprev = vL;
-        return lp.process (vL);
+        return lp.process (vL) / inputScale;
     }
 };
 

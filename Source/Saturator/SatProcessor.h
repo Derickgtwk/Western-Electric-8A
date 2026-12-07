@@ -63,11 +63,11 @@ public:
     static juce::StringArray modelNames();
 
     // Cada circuito comprime de um jeito: o "joelho" da compensação segue o ganho
-    // medido de cada modelo a -18 dBFS (WE 8-A e 101-D satisfazem perto de +14 dB,
-    // a VF14 e o RCA quase não comprimem até +18 dB de drive).
+    // medido de cada modelo a -18 dBFS (o WE 8-A satura perto de +14 dB; os
+    // outros comprimem bem menos dentro da faixa do Drive).
     static double compensationDb (double inputDb, int model = 0)
     {
-        static constexpr double knee[kNumModels] = { 14.0, 14.0, 40.0, 32.0 };
+        static constexpr double knee[kNumModels] = { 14.0, 22.0, 22.0, 35.0 };
         const double k = knee[juce::jlimit (0, kNumModels - 1, model)];
         return inputDb <= 0.0 ? -inputDb : -k * std::tanh (inputDb / k);
     }
